@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -136,16 +137,14 @@ func (s *Server) stopMutexHandler(c *gin.Context) {
 func (s *Server) cleanupHandler(c *gin.Context) {
 	rent := 24 * time.Hour
 	if v := c.Query("retention_hours"); v != "" {
-		var h int
-		if _, err := fmt.Sscanf(v, "%d", &h); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid retention_hours parameter"})
+		h, err := strconv.Atoi(v)
+		if err != nil || h <= 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid retention_hours parameter: must be a positive integer"})
 			return
 		}
-		if h > 0 {
-			rent = time.Duration(h) * time.Hour
-		}
+		rent = time.Duration(h) * time.Hour
 	}
 
-	s.cleanupOldFiles(rent)
-	c.JSON(200, gin.H{"status": "manual_cleanup_done", "retention": rent.String()})
+	deleted := s.cleanupOldFiles(rent)
+	c.JSON(http.StatusOK, gin.H{"status": "manual_cleanup_done", "retention": rent.String(), "deleted": deleted})
 }
