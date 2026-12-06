@@ -161,7 +161,7 @@ func (s *Server) StartBlocking() error {
 
 func (s *Server) StartNonBlocking() error {
 	go func() {
-		_ = s.StartBlocking()
+		_ = s.StartBlocking() //nolint:errcheck
 	}()
 
 	return nil

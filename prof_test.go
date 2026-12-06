@@ -25,6 +25,7 @@ var cpuProfMu sync.Mutex
 
 func TestStartNonBlockingAndStop(t *testing.T) {
 	t.Parallel()
+
 	s := prof.New(prof.WithPort(0))
 	require.NoError(t, s.StartNonBlocking())
 	time.Sleep(50 * time.Millisecond)
@@ -33,9 +34,10 @@ func TestStartNonBlockingAndStop(t *testing.T) {
 
 func TestStartBlockingAlreadyStarted(t *testing.T) {
 	t.Parallel()
+
 	s := prof.New(prof.WithPort(0))
 	require.NoError(t, s.StartNonBlocking())
-	defer s.Stop()
+	t.Cleanup(s.Stop)
 	time.Sleep(50 * time.Millisecond)
 
 	err := s.StartBlocking()
@@ -54,8 +56,9 @@ func TestStopWithoutStart(t *testing.T) {
 
 func TestStartAndStopCPUProfiling(t *testing.T) {
 	t.Parallel()
+
 	cpuProfMu.Lock()
-	defer cpuProfMu.Unlock()
+	t.Cleanup(cpuProfMu.Unlock)
 
 	dir := t.TempDir()
 	s := prof.New(prof.WithOutputDir(dir))
@@ -67,22 +70,24 @@ func TestStartAndStopCPUProfiling(t *testing.T) {
 
 func TestStartCPUProfilingAlreadyRunning(t *testing.T) {
 	t.Parallel()
+
 	cpuProfMu.Lock()
-	defer cpuProfMu.Unlock()
+	t.Cleanup(cpuProfMu.Unlock)
 
 	dir := t.TempDir()
 	s := prof.New(prof.WithOutputDir(dir))
 
 	require.NoError(t, s.StartCPUProfiling(10))
-	defer s.StopCPUProfiling() // nolint: errcheck
+	t.Cleanup(func() { s.StopCPUProfiling() }) // nolint: errcheck
 
 	assert.Error(t, s.StartCPUProfiling(10))
 }
 
 func TestStopCPUProfilingIdempotent(t *testing.T) {
 	t.Parallel()
+
 	cpuProfMu.Lock()
-	defer cpuProfMu.Unlock()
+	t.Cleanup(cpuProfMu.Unlock)
 
 	s := prof.New()
 
@@ -96,6 +101,7 @@ func TestStopCPUProfilingIdempotent(t *testing.T) {
 
 func TestWriteHeap(t *testing.T) {
 	t.Parallel()
+
 	dir := t.TempDir()
 	s := prof.New(prof.WithOutputDir(dir))
 
@@ -114,6 +120,7 @@ func TestWriteHeap(t *testing.T) {
 
 func TestWriteGoroutines(t *testing.T) {
 	t.Parallel()
+
 	dir := t.TempDir()
 	s := prof.New(prof.WithOutputDir(dir))
 
@@ -138,11 +145,12 @@ func setupTestRouter(s *prof.Server) *gin.Engine {
 
 func TestStatusHandler(t *testing.T) {
 	t.Parallel()
+
 	s := prof.New()
 	r := setupTestRouter(s)
 
 	w := httptest.NewRecorder()
-	req, _ := http.NewRequest("GET", "/status", nil)
+	req, _ := http.NewRequest(http.MethodGet, "/status", nil)
 	r.ServeHTTP(w, req)
 
 	require.Equal(t, http.StatusOK, w.Code)
@@ -154,16 +162,17 @@ func TestStatusHandler(t *testing.T) {
 
 func TestStartCPUHandler(t *testing.T) {
 	t.Parallel()
+
 	cpuProfMu.Lock()
-	defer cpuProfMu.Unlock()
+	t.Cleanup(cpuProfMu.Unlock)
 
 	dir := t.TempDir()
 	s := prof.New(prof.WithOutputDir(dir))
 	r := setupTestRouter(s)
-	defer s.StopCPUProfiling() // nolint: errcheck
+	t.Cleanup(func() { s.StopCPUProfiling() }) // nolint: errcheck
 
 	w := httptest.NewRecorder()
-	req, _ := http.NewRequest("POST", "/cpu/start?seconds=2", nil)
+	req, _ := http.NewRequest(http.MethodPost, "/cpu/start?seconds=2", nil)
 	r.ServeHTTP(w, req)
 
 	require.Equal(t, http.StatusOK, w.Code)
@@ -175,11 +184,12 @@ func TestStartCPUHandler(t *testing.T) {
 
 func TestStartCPUHandlerInvalidSeconds(t *testing.T) {
 	t.Parallel()
+
 	s := prof.New()
 	r := setupTestRouter(s)
 
 	w := httptest.NewRecorder()
-	req, _ := http.NewRequest("POST", "/cpu/start?seconds=abc", nil)
+	req, _ := http.NewRequest(http.MethodPost, "/cpu/start?seconds=abc", nil)
 	r.ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusBadRequest, w.Code)
@@ -187,8 +197,9 @@ func TestStartCPUHandlerInvalidSeconds(t *testing.T) {
 
 func TestStopCPUHandler(t *testing.T) {
 	t.Parallel()
+
 	cpuProfMu.Lock()
-	defer cpuProfMu.Unlock()
+	t.Cleanup(cpuProfMu.Unlock)
 
 	dir := t.TempDir()
 	s := prof.New(prof.WithOutputDir(dir))
@@ -197,7 +208,7 @@ func TestStopCPUHandler(t *testing.T) {
 	require.NoError(t, s.StartCPUProfiling(10))
 
 	w := httptest.NewRecorder()
-	req, _ := http.NewRequest("POST", "/cpu/stop", nil)
+	req, _ := http.NewRequest(http.MethodPost, "/cpu/stop", nil)
 	r.ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusOK, w.Code)
@@ -205,11 +216,12 @@ func TestStopCPUHandler(t *testing.T) {
 
 func TestDownloadHandlerNoProfile(t *testing.T) {
 	t.Parallel()
+
 	s := prof.New()
 	r := setupTestRouter(s)
 
 	w := httptest.NewRecorder()
-	req, _ := http.NewRequest("GET", "/download", nil)
+	req, _ := http.NewRequest(http.MethodGet, "/download", nil)
 	r.ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusBadRequest, w.Code)
@@ -217,12 +229,13 @@ func TestDownloadHandlerNoProfile(t *testing.T) {
 
 func TestHeapHandler(t *testing.T) {
 	t.Parallel()
+
 	dir := t.TempDir()
 	s := prof.New(prof.WithOutputDir(dir))
 	r := setupTestRouter(s)
 
 	w := httptest.NewRecorder()
-	req, _ := http.NewRequest("POST", "/heap", nil)
+	req, _ := http.NewRequest(http.MethodPost, "/heap", nil)
 	r.ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusOK, w.Code)
@@ -230,12 +243,13 @@ func TestHeapHandler(t *testing.T) {
 
 func TestGoroutinesHandler(t *testing.T) {
 	t.Parallel()
+
 	dir := t.TempDir()
 	s := prof.New(prof.WithOutputDir(dir))
 	r := setupTestRouter(s)
 
 	w := httptest.NewRecorder()
-	req, _ := http.NewRequest("GET", "/goroutines", nil)
+	req, _ := http.NewRequest(http.MethodGet, "/goroutines", nil)
 	r.ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusOK, w.Code)
@@ -243,27 +257,29 @@ func TestGoroutinesHandler(t *testing.T) {
 
 func TestBlockHandlers(t *testing.T) {
 	t.Parallel()
+
 	s := prof.New()
 	r := setupTestRouter(s)
 
 	w := httptest.NewRecorder()
-	req, _ := http.NewRequest("POST", "/block/start?rate=100", nil)
+	req, _ := http.NewRequest(http.MethodPost, "/block/start?rate=100", nil)
 	r.ServeHTTP(w, req)
 	assert.Equal(t, http.StatusOK, w.Code)
 
 	w = httptest.NewRecorder()
-	req, _ = http.NewRequest("POST", "/block/stop", nil)
+	req, _ = http.NewRequest(http.MethodPost, "/block/stop", nil)
 	r.ServeHTTP(w, req)
 	assert.Equal(t, http.StatusOK, w.Code)
 }
 
 func TestBlockStartHandlerInvalidRate(t *testing.T) {
 	t.Parallel()
+
 	s := prof.New()
 	r := setupTestRouter(s)
 
 	w := httptest.NewRecorder()
-	req, _ := http.NewRequest("POST", "/block/start?rate=abc", nil)
+	req, _ := http.NewRequest(http.MethodPost, "/block/start?rate=abc", nil)
 	r.ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusBadRequest, w.Code)
@@ -271,27 +287,29 @@ func TestBlockStartHandlerInvalidRate(t *testing.T) {
 
 func TestMutexHandlers(t *testing.T) {
 	t.Parallel()
+
 	s := prof.New()
 	r := setupTestRouter(s)
 
 	w := httptest.NewRecorder()
-	req, _ := http.NewRequest("POST", "/mutex/start?fraction=5", nil)
+	req, _ := http.NewRequest(http.MethodPost, "/mutex/start?fraction=5", nil)
 	r.ServeHTTP(w, req)
 	assert.Equal(t, http.StatusOK, w.Code)
 
 	w = httptest.NewRecorder()
-	req, _ = http.NewRequest("POST", "/mutex/stop", nil)
+	req, _ = http.NewRequest(http.MethodPost, "/mutex/stop", nil)
 	r.ServeHTTP(w, req)
 	assert.Equal(t, http.StatusOK, w.Code)
 }
 
 func TestMutexStartHandlerInvalidFraction(t *testing.T) {
 	t.Parallel()
+
 	s := prof.New()
 	r := setupTestRouter(s)
 
 	w := httptest.NewRecorder()
-	req, _ := http.NewRequest("POST", "/mutex/start?fraction=abc", nil)
+	req, _ := http.NewRequest(http.MethodPost, "/mutex/start?fraction=abc", nil)
 	r.ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusBadRequest, w.Code)
@@ -299,12 +317,13 @@ func TestMutexStartHandlerInvalidFraction(t *testing.T) {
 
 func TestCleanupHandler(t *testing.T) {
 	t.Parallel()
+
 	dir := t.TempDir()
 	s := prof.New(prof.WithOutputDir(dir))
 	r := setupTestRouter(s)
 
 	w := httptest.NewRecorder()
-	req, _ := http.NewRequest("POST", "/cleanup?retention_hours=1", nil)
+	req, _ := http.NewRequest(http.MethodPost, "/cleanup?retention_hours=1", nil)
 	r.ServeHTTP(w, req)
 
 	require.Equal(t, http.StatusOK, w.Code)
@@ -316,11 +335,12 @@ func TestCleanupHandler(t *testing.T) {
 
 func TestCleanupHandlerInvalidRetention(t *testing.T) {
 	t.Parallel()
+
 	s := prof.New()
 	r := setupTestRouter(s)
 
 	w := httptest.NewRecorder()
-	req, _ := http.NewRequest("POST", "/cleanup?retention_hours=abc", nil)
+	req, _ := http.NewRequest(http.MethodPost, "/cleanup?retention_hours=abc", nil)
 	r.ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusBadRequest, w.Code)
